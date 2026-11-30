@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<meta charset="utf-8">
+<title>FLAC Converter</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+<style>
+/* Layout: one narrow working column; drop zone, then settings strip, then the queue as a table-like list. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --fg:#15192a; --muted:#5d6478; --line:#dde0e8;
+  --accent:#2747c9; --accent-fg:#ffffff; --accent-soft:#e6ebfb;
+  --ok:#1d7a4c; --err:#b3261e; --track:#e4e7ee;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1220; --surface:#171b2c; --fg:#e7e9f2; --muted:#9aa1b8; --line:#2a3048;
+  --accent:#7d95ff; --accent-fg:#0d1020; --accent-soft:#1f2747;
+  --ok:#5cc792; --err:#ff8a80; --track:#262c44; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1220; --surface:#171b2c; --fg:#e7e9f2; --muted:#9aa1b8; --line:#2a3048;
+  --accent:#7d95ff; --accent-fg:#0d1020; --accent-soft:#1f2747;
+  --ok:#5cc792; --err:#ff8a80; --track:#262c44; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:760px;margin:0 auto;padding-block:40px 64px;display:flex;flex-direction:column;gap:24px}
+h1{font-size:1.75rem;font-weight:600;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1 .arrow{color:var(--accent)}
+.lede{margin:6px 0 0;color:var(--muted);max-width:62ch}
+.drop{border:1.5px dashed var(--line);border-radius:10px;background:var(--surface);padding:36px 20px;
+  display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.drop strong{font-size:1.05rem;font-weight:500}
+.drop span{color:var(--muted);font-size:.9rem}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.settings{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+label{font-size:.85rem;color:var(--muted)}
+select{font:inherit;font-size:.9rem;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
+button,.btn{font:inherit;font-size:.9rem;font-weight:500;padding:8px 14px;border-radius:6px;border:1px solid var(--line);
+  background:var(--surface);color:var(--fg);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+button:hover,.btn:hover{border-color:var(--accent)}
+button:focus-visible,.btn:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.link{border:none;background:none;padding:0;color:var(--accent);font-size:.85rem;text-decoration:underline;text-underline-offset:2px}
+.queue{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.queue:empty{display:none}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:14px 16px;border-top:1px solid var(--line)}
+.item:first-child{border-top:none}
+.name{font-weight:500;overflow-wrap:anywhere;min-width:0}
+.spec{font-family:var(--mono);font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.spec b{font-weight:500;color:var(--fg)}
+.side{grid-row:1 / span 3;grid-column:2;display:flex;align-items:center}
+.bar{height:4px;background:var(--track);border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .12s linear}
+.item.done .bar i{background:var(--ok)}
+.status{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.item.done .status{color:var(--ok)}
+.item.error .status{color:var(--err)}
+.note{border-left:3px solid var(--accent);padding:12px 16px;background:var(--surface);border-radius:0 8px 8px 0;font-size:.9rem;color:var(--muted)}
+.note strong{color:var(--fg);font-weight:600}
+.note ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.msg{font-size:.85rem;color:var(--muted);min-height:1.2em}
+.msg.err{color:var(--err)}
+@media (max-width:520px){.item{grid-template-columns:1fr}.side{grid-row:auto;grid-column:1}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>FLAC <span class="arrow">→</span> <span id="fmtTitle">WAV</span></h1>
+    <p class="lede">Converts in your browser: bit-exact WAV for editors like Premiere Pro, or MP3 at its highest quality. Your files are never uploaded.</p>
+  </header>
+
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose FLAC files">
+    <strong>Drop FLAC files here</strong>
+    <span>or click to choose · batch supported</span>
+    <input type="file" id="picker" accept=".flac,audio/flac,audio/x-flac" multiple hidden>
+  </div>
+
+  <div class="row">
+    <div class="settings">
+      <label for="format">Output</label>
+      <select id="format">
+        <option value="wav" selected>WAV (lossless)</option>
+        <option value="mp3">MP3</option>
+      </select>
+      <label for="bitrate" class="mp3only" hidden>Bitrate</label>
+      <select id="bitrate" class="mp3only" hidden>
+        <option value="320" selected>320 kbps CBR (best)</option>
+        <option value="256">256 kbps CBR</option>
+        <option value="192">192 kbps CBR</option>
+      </select>
+      <button class="link" id="sample" type="button">Try a generated test tone</button>
+    </div>
+    <button class="primary" id="saveAll" type="button" disabled>Save all (.zip)</button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+
+  <div class="queue" id="queue"></div>
+
+  <div class="note" id="noteWav">
+    <strong>WAV is lossless.</strong> Every sample in the WAV matches the FLAC exactly; only the compression is removed, so files are about twice as large.
+    <ul>
+      <li>Sample rate, bit depth (16 or 24-bit) and channel count are kept as they are.</li>
+      <li>Plain PCM WAV, which Premiere Pro, DaVinci Resolve, Final Cut, Audition and every DAW import natively.</li>
+      <li>Title, artist, album, track, year and genre are copied into the WAV's INFO tags. Cover art isn't, as WAV has no standard place for it.</li>
+    </ul>
+  </div>
+  <div class="note" id="noteMp3" hidden>
+    <strong>About “no quality loss”.</strong> MP3 is a lossy format, so any FLAC → MP3 conversion discards some data; for a lossless copy, choose WAV. This tool gets as close as MP3 allows:
+    <ul>
+      <li>320 kbps CBR joint stereo, the top of the MP3 spec.</li>
+      <li>44.1 and 48 kHz sources keep their sample rate. Hi-res rates (88.2/96/176.4/192 kHz) go to 44.1 or 48 kHz, since MP3 stops there.</li>
+      <li>16-bit audio reaches the encoder bit-for-bit; 24-bit is reduced to 16-bit with TPDF dither.</li>
+      <li>Title, artist, album, track, disc, year, genre and cover art are copied into ID3v2.3 tags.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const queue = $("queue"), msg = $("msg"), saveAllBtn = $("saveAll");
+const jobs = [];
+let downloads = null;
+const inArtifact = !!(window.claude && window.claude.use);
+if (inArtifact) {
+  window.claude.use("downloads").then(d => { downloads = d; refreshSaveAll(); }).catch(() => {});
+}
+
+/* ---------- FLAC parsing ---------- */
+function parseFlac(buf) {
+  const u = new Uint8Array(buf); let p = 0;
+  if (u[0] === 0x49 && u[1] === 0x44 && u[2] === 0x33) { // leading ID3 tag
+    const size = (u[6] << 21) | (u[7] << 14) | (u[8] << 7) | u[9];
+    p = 10 + size + (u[5] & 0x10 ? 10 : 0);
+  }
+  if (String.fromCharCode(u[p], u[p+1], u[p+2], u[p+3]) !== "fLaC") throw new Error("Not a FLAC file");
+  p += 4;
+  const info = { tags: {}, picture: null };
+  const dec = new TextDecoder();
+  for (let last = false; !last && p + 4 <= u.length;) {
+    last = !!(u[p] & 0x80); const type = u[p] & 0x7f;
+    const len = (u[p+1] << 16) | (u[p+2] << 8) | u[p+3]; p += 4;
+    const b = u.subarray(p, p + len), dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (type === 0) {
+      info.sampleRate = (b[10] << 12) | (b[11] << 4) | (b[12] >> 4);
+      info.channels = ((b[12] >> 1) & 7) + 1;
+      info.bits = (((b[12] & 1) << 4) | (b[13] >> 4)) + 1;
+      info.samples = (b[13] & 0xf) * 2 ** 32 + dv.getUint32(14);
+    } else if (type === 4) {
+      let q = 0; const vlen = dv.getUint32(q, true); q += 4 + vlen;
+      const n = dv.getUint32(q, true); q += 4;
+      for (let i = 0; i < n && q < len; i++) {
+        const l = dv.getUint32(q, true); q += 4;
+        const s = dec.decode(b.subarray(q, q + l)); q += l;
+        const eq = s.indexOf("="); if (eq < 1) continue;
+        const k = s.slice(0, eq).toUpperCase();
+        if (!(k in info.tags)) info.tags[k] = s.slice(eq + 1);
+      }
+    } else if (type === 6 && !info.picture) {
+      let q = 0; const ptype = dv.getUint32(q); q += 4;
+      const ml = dv.getUint32(q); q += 4; const mime = dec.decode(b.subarray(q, q + ml)); q += ml;
+      const dl = dv.getUint32(q); q += 4 + dl + 16;
+      const datalen = dv.getUint32(q); q += 4;
+      info.picture = { type: ptype, mime, data: b.slice(q, q + datalen) };
+    }
+    p += len;
+  }
+  if (!info.sampleRate) throw new Error("FLAC header is missing stream info");
+  return info;
+}
+
+/* ---------- ID3v2.3 writer ---------- */
+function id3(tags, picture) {
+  const frames = [];
+  const text = (id, val) => {
+    if (!val) return;
+    const body = new Uint8Array(3 + val.length * 2); body[0] = 1; body[1] = 0xff; body[2] = 0xfe;
+    for (let i = 0; i < val.length; i++) { const c = val.charCodeAt(i); body[3 + i*2] = c & 0xff; body[4 + i*2] = c >> 8; }
+    frames.push(frame(id, body));
+  };
+  const t = k => tags[k];
+  text("TIT2", t("TITLE")); text("TPE1", t("ARTIST")); text("TALB", t("ALBUM"));
+  text("TPE2", t("ALBUMARTIST") || t("ALBUM ARTIST")); text("TCOM", t("COMPOSER")); text("TCON", t("GENRE"));
+  const trk = t("TRACKNUMBER"); text("TRCK", trk && !trk.includes("/") && (t("TRACKTOTAL") || t("TOTALTRACKS")) ? trk + "/" + (t("TRACKTOTAL") || t("TOTALTRACKS")) : trk);
+  const disc = t("DISCNUMBER"); text("TPOS", disc && !disc.includes("/") && (t("DISCTOTAL") || t("TOTALDISCS")) ? disc + "/" + (t("DISCTOTAL") || t("TOTALDISCS")) : disc);
+  const yr = (t("DATE") || t("YEAR") || "").match(/\d{4}/); text("TYER", yr && yr[0]);
+  if (picture && picture.data.length) {
+    const mime = [...(picture.mime || "image/jpeg")].map(c => c.charCodeAt(0) & 0x7f);
+    const body = new Uint8Array(1 + mime.length + 1 + 1 + 1 + picture.data.length);
+    let q = 0; body[q++] = 0; body.set(mime, q); q += mime.length; body[q++] = 0;
+    body[q++] = picture.type === 0 ? 3 : picture.type; body[q++] = 0; body.set(picture.data, q);
+    frames.push(frame("APIC", body));
+  }
+  if (!frames.length) return new Uint8Array(0);
+  const size = frames.reduce((s, f) => s + f.length, 0);
+  const out = new Uint8Array(10 + size);
+  out.set([0x49, 0x44, 0x33, 3, 0, 0, (size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f]);
+  let q = 10; for (const f of frames) { out.set(f, q); q += f.length; }
+  return out;
+  function frame(id, body) {
+    const f = new Uint8Array(10 + body.length);
+    for (let i = 0; i < 4; i++) f[i] = id.charCodeAt(i);
+    new DataView(f.buffer).setUint32(4, body.length); f.set(body, 10); return f;
+  }
+}
+
+/* ---------- decode + encode ---------- */
+function targetRate(sr) {
+  if (sr === 32000 || sr === 44100 || sr === 48000) return sr;
+  return sr % 11025 === 0 ? 44100 : 48000;
+}
+async function decode(buf, info) {
+  const rate = targetRate(info.sampleRate);
+  const ctx = new OfflineAudioContext(2, 1, rate);
+  let ab = await ctx.decodeAudioData(buf);
+  if (ab.numberOfChannels > 2) { // standard downmix to stereo
+    const off = new OfflineAudioContext(2, ab.length, rate);
+    const src = off.createBufferSource(); src.buffer = ab; src.connect(off.destination); src.start();
+    ab = await off.startRendering();
+  }
+  return ab;
+}
+function toInt16(f32, dither) {
+  const out = new Int16Array(f32.length);
+  for (let i = 0; i < f32.length; i++) {
+    let v = f32[i] * 32768;
+    if (dither) v += Math.random() - Math.random();
+    v = Math.round(v);
+    out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+  }
+  return out;
+}
+async function encode(ab, kbps, dither, onProgress) {
+  const ch = ab.numberOfChannels;
+  const L = toInt16(ab.getChannelData(0), dither);
+  const R = ch > 1 ? toInt16(ab.getChannelData(1), dither) : null;
+  const enc = new lamejs.Mp3Encoder(ch, ab.sampleRate, kbps);
+  const parts = [], step = 1152 * 64;
+  let t = performance.now();
+  for (let i = 0; i < L.length; i += step) {
+    const l = L.subarray(i, i + step);
+    const out = R ? enc.encodeBuffer(l, R.subarray(i, i + step)) : enc.encodeBuffer(l);
+    if (out.length) parts.push(new Uint8Array(out));
+    if (performance.now() - t > 40) { onProgress(i / L.length); await new Promise(r => setTimeout(r)); t = performance.now(); }
+  }
+  const end = enc.flush(); if (end.length) parts.push(new Uint8Array(end));
+  onProgress(1);
+  return parts;
+}
+
+/* ---------- WAV writer (bit-exact PCM) ---------- */
+async function decodeNative(buf, info) {
+  const ctx = new OfflineAudioContext(1, 1, info.sampleRate); // same rate: no resampling
+  return ctx.decodeAudioData(buf);
+}
+async function wav(ab, bits, tags, onProgress) {
+  const ch = ab.numberOfChannels, n = ab.length, rate = ab.sampleRate;
+  const cont = bits <= 8 ? 8 : bits <= 16 ? 16 : bits <= 24 ? 24 : 32, bps = cont / 8, align = ch * bps;
+  const ext = cont !== bits || cont > 16 || ch > 2;
+  const masks = [0, 0x4, 0x3, 0x7, 0x33, 0x37, 0x3f, 0x70f, 0x63f];
+  // LIST/INFO tags
+  const te = new TextEncoder(), info = [];
+  const yr = (tags.DATE || tags.YEAR || "").match(/\d{4}/);
+  for (const [id, v] of [["INAM", tags.TITLE], ["IART", tags.ARTIST], ["IPRD", tags.ALBUM], ["ITRK", tags.TRACKNUMBER], ["ICRD", yr && yr[0]], ["IGNR", tags.GENRE], ["ISFT", "FLAC Converter"]]) {
+    if (!v) continue; const b = te.encode(v); const sz = b.length + 1;
+    const c = new Uint8Array(8 + sz + (sz & 1)); c.set([...id].map(x => x.charCodeAt(0))); new DataView(c.buffer).setUint32(4, sz, true); c.set(b, 8); info.push(c);
+  }
+  const infoLen = info.reduce((s, c) => s + c.length, 0);
+  const listLen = infoLen ? 12 + infoLen : 0;
+  const fmtLen = ext ? 40 : 16, dataLen = n * align;
+  const head = new Uint8Array(12 + 8 + fmtLen + listLen + 8), h = new DataView(head.buffer);
+  const str = (o, s) => { for (let i = 0; i < 4; i++) head[o + i] = s.charCodeAt(i); };
+  str(0, "RIFF"); h.setUint32(4, head.length - 8 + dataLen + (dataLen & 1), true); str(8, "WAVE");
+  str(12, "fmt "); h.setUint32(16, fmtLen, true);
+  h.setUint16(20, ext ? 0xfffe : 1, true); h.setUint16(22, ch, true); h.setUint32(24, rate, true);
+  h.setUint32(28, rate * align, true); h.setUint16(32, align, true); h.setUint16(34, cont, true);
+  let o = 36;
+  if (ext) {
+    h.setUint16(36, 22, true); h.setUint16(38, bits, true); h.setUint32(40, masks[ch] || 0, true);
+    head.set([1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71], 44); o = 60;
+  }
+  if (listLen) { str(o, "LIST"); h.setUint32(o + 4, listLen - 8, true); str(o + 8, "INFO"); o += 12; for (const c of info) { head.set(c, o); o += c.length; } }
+  str(o, "data"); h.setUint32(o + 4, dataLen, true);
+  const body = new Uint8Array(dataLen + (dataLen & 1));
+  const chans = []; for (let c = 0; c < ch; c++) chans.push(ab.getChannelData(c));
+  const scale = 2 ** (cont - 1), max = scale - 1, min = -scale;
+  let p = 0, t = performance.now();
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < ch; c++) {
+      let v = Math.round(chans[c][i] * scale); v = v > max ? max : v < min ? min : v;
+      if (cont === 8) body[p++] = v + 128;
+      else if (cont === 16) { body[p++] = v & 0xff; body[p++] = (v >> 8) & 0xff; }
+      else if (cont === 24) { body[p++] = v & 0xff; body[p++] = (v >> 8) & 0xff; body[p++] = (v >> 16) & 0xff; }
+      else { body[p++] = v & 0xff; body[p++] = (v >> 8) & 0xff; body[p++] = (v >> 16) & 0xff; body[p++] = (v >> 24) & 0xff; }
+    }
+    if ((i & 0xffff) === 0 && performance.now() - t > 40) { onProgress(i / n); await new Promise(r => setTimeout(r)); t = performance.now(); }
+  }
+  onProgress(1);
+  const out = new Uint8Array(head.length + body.length); out.set(head); out.set(body, head.length);
+  return out;
+}
+
+/* ---------- ZIP (store) ---------- */
+const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { let c = 0xffffffff; for (let i = 0; i < u.length; i++) c = crcTable[(c ^ u[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const used = new Set();
+  for (const f of files) {
+    let name = f.name, n = 2; while (used.has(name)) name = f.name.replace(/(\.(mp3|wav))$/i, ` (${n++})$1`); used.add(name);
+    const nm = enc.encode(name), data = f.data, crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+    parts.push(lh.buffer, nm, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    central.push(ch.buffer, nm);
+    off += 30 + nm.length + data.length;
+  }
+  const csize = central.reduce((s, b) => s + b.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, csize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
+}
+
+/* ---------- UI ---------- */
+const fmtSize = b => b < 1048576 ? (b / 1024).toFixed(0) + " KB" : (b / 1048576).toFixed(1) + " MB";
+const fmtTime = s => { s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const khz = r => (r / 1000).toString().replace(/\.0$/, "") + " kHz";
+const chName = c => c === 1 ? "mono" : c === 2 ? "stereo" : c + " ch";
+
+function addRow(name) {
+  const el = document.createElement("div"); el.className = "item";
+  el.innerHTML = '<div class="name"></div><div class="side"></div><div class="spec"></div><div><div class="bar"><i></i></div><div class="status">Waiting</div></div>';
+  el.querySelector(".name").textContent = name;
+  queue.appendChild(el);
+  return {
+    el,
+    spec: el.querySelector(".spec"), bar: el.querySelector(".bar i"),
+    status: el.querySelector(".status"), side: el.querySelector(".side")
+  };
+}
+
+let chain = Promise.resolve();
+function addFiles(list) {
+  msg.textContent = ""; msg.className = "msg";
+  let skipped = 0;
+  for (const file of list) {
+    if (!/\.flac$/i.test(file.name) && !/flac/.test(file.type)) { skipped++; continue; }
+    const job = { file, name: file.name, fmt: $("format").value, kbps: +$("bitrate").value, ui: addRow(file.name) };
+    jobs.push(job);
+    chain = chain.then(() => run(job));
+  }
+  if (skipped) { msg.textContent = `Skipped ${skipped} file${skipped > 1 ? "s" : ""} that ${skipped > 1 ? "aren't" : "isn't"} FLAC.`; }
+}
+
+async function run(job) {
+  const { ui, kbps } = job;
+  try {
+    ui.status.textContent = "Reading…";
+    const buf = await job.file.arrayBuffer();
+    const info = parseFlac(buf);
+    if (job.fmt === "wav") {
+      ui.spec.innerHTML = "";
+      const spec = `${info.bits}-bit · ${khz(info.sampleRate)} · ${chName(info.channels)}`;
+      ui.spec.append(
+        Object.assign(document.createElement("b"), { textContent: spec }),
+        ` · ${fmtTime(info.samples / info.sampleRate)} · ${fmtSize(job.file.size)}  →  `,
+        Object.assign(document.createElement("b"), { textContent: `WAV · ${spec}` })
+      );
+      ui.status.textContent = "Decoding…";
+      const ab = await decodeNative(buf, info);
+      const data = await wav(ab, info.bits, info.tags, f => {
+        ui.bar.style.width = (f * 100).toFixed(1) + "%";
+        ui.status.textContent = `Writing WAV ${Math.round(f * 100)}%`;
+      });
+      job.out = { name: job.name.replace(/\.flac$/i, "") + ".wav", data, type: "audio/wav" };
+      ui.el.classList.add("done");
+      ui.status.textContent = `Done · ${fmtSize(data.length)} WAV · lossless` + (Object.keys(info.tags).length ? " · tags kept" : "");
+      ui.side.appendChild(saveButton(job));
+      refreshSaveAll();
+      return;
+    }
+    if (typeof lamejs === "undefined") throw new Error("The MP3 encoder didn't load. Check your connection and reload.");
+    const outRate = targetRate(info.sampleRate), outCh = Math.min(info.channels, 2);
+    ui.spec.innerHTML = "";
+    ui.spec.append(
+      Object.assign(document.createElement("b"), { textContent: `${info.bits}-bit · ${khz(info.sampleRate)} · ${chName(info.channels)}` }),
+      ` · ${fmtTime(info.samples / info.sampleRate)} · ${fmtSize(job.file.size)}  →  `,
+      Object.assign(document.createElement("b"), { textContent: `${kbps} kbps · ${khz(outRate)} · ${outCh === 1 ? "mono" : "joint stereo"}` })
+    );
+    ui.status.textContent = "Decoding…";
+    const ab = await decode(buf, info);
+    const t0 = performance.now();
+    const parts = await encode(ab, kbps, info.bits > 16 || info.sampleRate !== outRate, f => {
+      ui.bar.style.width = (f * 100).toFixed(1) + "%";
+      ui.status.textContent = `Encoding ${Math.round(f * 100)}%`;
+    });
+    const tag = id3(info.tags, info.picture);
+    const data = new Uint8Array(tag.length + parts.reduce((s, x) => s + x.length, 0));
+    let q = 0; data.set(tag, q); q += tag.length; for (const x of parts) { data.set(x, q); q += x.length; }
+    job.out = { name: job.name.replace(/\.flac$/i, "") + ".mp3", data, type: "audio/mpeg" };
+    ui.el.classList.add("done");
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    ui.status.textContent = `Done · ${fmtSize(data.length)} MP3 · encoded in ${secs}s` + (Object.keys(info.tags).length || info.picture ? " · tags kept" : "");
+    ui.side.appendChild(saveButton(job));
+  } catch (e) {
+    ui.el.classList.add("error");
+    ui.status.textContent = "Couldn't convert: " + (e && e.message ? e.message : "the browser couldn't decode this file.");
+  }
+  refreshSaveAll();
+}
+
+function saveButton(job) {
+  if (!inArtifact) {
+    const a = document.createElement("a"); a.className = "btn"; a.textContent = "Download " + (job.fmt === "wav" ? "WAV" : "MP3");
+    a.href = URL.createObjectURL(new Blob([job.out.data], { type: job.out.type })); a.download = job.out.name;
+    return a;
+  }
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "Save (.zip)";
+  b.onclick = () => save([job.out], job.out.name.replace(/\.(mp3|wav)$/i, "") + ".zip");
+  b.hidden = !downloads; b.dataset.needsDownloads = "1";
+  return b;
+}
+
+async function save(outs, filename) {
+  const blob = zip(outs);
+  if (!inArtifact) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000); return;
+  }
+  if (!downloads) return;
+  try {
+    await downloads.save({ filename, data: blob });
+    msg.className = "msg"; msg.textContent = `Saved ${filename}.`;
+  } catch (e) {
+    msg.className = "msg err";
+    msg.textContent = e && e.code === "declined" ? "Save cancelled." :
+      e && e.code === "rate_limited" ? "A save prompt is already open. Finish it, then try again." :
+      "Saving isn't available in this view. Open the page in a browser to save files.";
+  }
+}
+
+function refreshSaveAll() {
+  const done = jobs.filter(j => j.out);
+  saveAllBtn.disabled = done.length === 0 || (inArtifact && !downloads);
+  saveAllBtn.textContent = done.length > 1 ? `Save all ${done.length} (.zip)` : "Save all (.zip)";
+  document.querySelectorAll("[data-needs-downloads]").forEach(b => b.hidden = !downloads);
+}
+saveAllBtn.onclick = () => {
+  const outs = jobs.filter(j => j.out).map(j => j.out);
+  if (outs.length) save(outs, outs.length === 1 ? outs[0].name.replace(/\.(mp3|wav)$/i, ".zip") : "converted-audio.zip");
+};
+const syncFormat = () => {
+  const mp3 = $("format").value === "mp3";
+  $("fmtTitle").textContent = mp3 ? "MP3" : "WAV";
+  document.querySelectorAll(".mp3only").forEach(el => el.hidden = !mp3);
+  $("noteMp3").hidden = !mp3; $("noteWav").hidden = mp3;
+};
+$("format").onchange = syncFormat; syncFormat();
+
+const drop = $("drop"), picker = $("picker");
+drop.onclick = () => picker.click();
+drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); picker.click(); } };
+picker.onchange = () => { addFiles(picker.files); picker.value = ""; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); addFiles(e.dataTransfer.files); };
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { if (!drop.contains(e.target)) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+
+/* ---------- generated test tone (a real FLAC file, verbatim frames) ---------- */
+function toneSample(c, idx, rate, seconds, bits) {
+  const t = idx / rate, env = Math.min(1, t * 20, (seconds - t) * 20);
+  return Math.round(Math.sin(2 * Math.PI * (c ? 660 : 440) * t) * 0.4 * env * (2 ** (bits - 1) - 1));
+}
+function makeTestFlac(seconds = 4, rate = 44100, bits = 16) {
+  const total = seconds * rate, block = 4096, ch = 2;
+  const crc8 = d => { let c = 0; for (const x of d) { c ^= x; for (let k = 0; k < 8; k++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 0xff : (c << 1) & 0xff; } return c; };
+  const crc16 = d => { let c = 0; for (const x of d) { c ^= x << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x8005) & 0xffff : (c << 1) & 0xffff; } return c; };
+  const bytes = [];
+  const push = (...a) => bytes.push(...a);
+  push(0x66, 0x4c, 0x61, 0x43);
+  // STREAMINFO
+  const si = new Uint8Array(34), sdv = new DataView(si.buffer);
+  sdv.setUint16(0, block); sdv.setUint16(2, block);
+  si[10] = rate >> 12; si[11] = (rate >> 4) & 0xff; si[12] = ((rate & 0xf) << 4) | ((ch - 1) << 1) | ((bits - 1) >> 4);
+  si[13] = ((bits - 1) & 0xf) << 4; sdv.setUint32(14, total);
+  push(0x00, 0, 0, 34, ...si);
+  // VORBIS_COMMENT (last)
+  const te = new TextEncoder(), comments = ["TITLE=Test tone (A440 / E660)", "ARTIST=FLAC to MP3", "ALBUM=Generated", "TRACKNUMBER=1"].map(s => te.encode(s));
+  const vendor = te.encode("flac2mp3");
+  const vc = []; const le32 = n => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, n >>> 24];
+  vc.push(...le32(vendor.length), ...vendor, ...le32(comments.length));
+  for (const c of comments) vc.push(...le32(c.length), ...c);
+  push(0x84, (vc.length >> 16) & 0xff, (vc.length >> 8) & 0xff, vc.length & 0xff, ...vc);
+  for (let f = 0, s0 = 0; s0 < total; f++, s0 += block) {
+    const n = Math.min(block, total - s0);
+    const frame = [0xff, 0xf8, (0b0111 << 4) | 0, ((ch - 1) << 4) | ((bits === 24 ? 0b110 : 0b100) << 1)];
+    if (f < 0x80) frame.push(f); else frame.push(0xc0 | (f >> 6), 0x80 | (f & 0x3f));
+    frame.push((n - 1) >> 8, (n - 1) & 0xff);
+    frame.push(crc8(frame));
+    for (let c = 0; c < ch; c++) {
+      frame.push(0x02);
+      for (let i = 0; i < n; i++) {
+        const v = toneSample(c, s0 + i, rate, seconds, bits);
+        if (bits === 24) frame.push((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
+        else frame.push((v >> 8) & 0xff, v & 0xff);
+      }
+    }
+    const c16 = crc16(frame); frame.push(c16 >> 8, c16 & 0xff);
+    for (const x of frame) bytes.push(x);
+  }
+  return new File([new Uint8Array(bytes)], `test-tone-${bits}bit.flac`, { type: "audio/flac" });
+}
+$("sample").onclick = () => addFiles([makeTestFlac()]);
+window.__flac2mp3 = { makeTestFlac, toneSample, addFiles, jobs };
+})();
+</script>
+
+</body>
+</html>
