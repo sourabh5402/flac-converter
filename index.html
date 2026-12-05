@@ -3,135 +3,153 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>body{margin:0}[hidden]{display:none!important}</style>
-</head>
-<body>
-<meta charset="utf-8">
 <title>FLAC Converter</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
 <style>
-/* Layout: one narrow working column; drop zone, then settings strip, then the queue as a table-like list. */
+/* Layout: one column of chunky colour blocks. Dark but airy: deep violet ground, bright blocks. */
 :root{
-  --bg:#f5f6f8; --surface:#ffffff; --fg:#15192a; --muted:#5d6478; --line:#dde0e8;
-  --accent:#2747c9; --accent-fg:#ffffff; --accent-soft:#e6ebfb;
-  --ok:#1d7a4c; --err:#b3261e; --track:#e4e7ee;
-  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  color-scheme:dark;
+  --bg:#1d1640; --card:#2b2163; --card-2:#352a78; --ink:#fbf7ff; --dim:#b9aee6; --line:#0f0a26;
+  --sun:#ffd23f; --coral:#ff6f59; --mint:#4fe0b0; --sky:#8fb3ff; --pink:#ff8ad8;
+  --display:"Bricolage Grotesque","DM Sans",system-ui,sans-serif;
+  --sans:"DM Sans",system-ui,-apple-system,sans-serif;
+  --mono:"DM Mono",ui-monospace,Menlo,monospace;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0f1220; --surface:#171b2c; --fg:#e7e9f2; --muted:#9aa1b8; --line:#2a3048;
-  --accent:#7d95ff; --accent-fg:#0d1020; --accent-soft:#1f2747;
-  --ok:#5cc792; --err:#ff8a80; --track:#262c44; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#0f1220; --surface:#171b2c; --fg:#e7e9f2; --muted:#9aa1b8; --line:#2a3048;
-  --accent:#7d95ff; --accent-fg:#0d1020; --accent-soft:#1f2747;
-  --ok:#5cc792; --err:#ff8a80; --track:#262c44; color-scheme:dark}
-body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.5;
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:760px;margin:0 auto;padding-block:40px 64px;display:flex;flex-direction:column;gap:24px}
-h1{font-size:1.75rem;font-weight:600;margin:0;letter-spacing:-.01em;text-wrap:balance}
-h1 .arrow{color:var(--accent)}
-.lede{margin:6px 0 0;color:var(--muted);max-width:62ch}
-.drop{border:1.5px dashed var(--line);border-radius:10px;background:var(--surface);padding:36px 20px;
-  display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
-.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
-.drop:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.drop strong{font-size:1.05rem;font-weight:500}
-.drop span{color:var(--muted);font-size:.9rem}
-.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-.settings{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
-label{font-size:.85rem;color:var(--muted)}
-select{font:inherit;font-size:.9rem;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
-button,.btn{font:inherit;font-size:.9rem;font-weight:500;padding:8px 14px;border-radius:6px;border:1px solid var(--line);
-  background:var(--surface);color:var(--fg);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
-button:hover,.btn:hover{border-color:var(--accent)}
-button:focus-visible,.btn:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
-button:disabled{opacity:.45;cursor:not-allowed}
-.link{border:none;background:none;padding:0;color:var(--accent);font-size:.85rem;text-decoration:underline;text-underline-offset:2px}
-.queue{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
-.queue:empty{display:none}
-.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:14px 16px;border-top:1px solid var(--line)}
-.item:first-child{border-top:none}
-.name{font-weight:500;overflow-wrap:anywhere;min-width:0}
-.spec{font-family:var(--mono);font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
-.spec b{font-weight:500;color:var(--fg)}
-.side{grid-row:1 / span 3;grid-column:2;display:flex;align-items:center}
-.bar{height:4px;background:var(--track);border-radius:2px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .12s linear}
-.item.done .bar i{background:var(--ok)}
-.status{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.item.done .status{color:var(--ok)}
-.item.error .status{color:var(--err)}
-.note{border-left:3px solid var(--accent);padding:12px 16px;background:var(--surface);border-radius:0 8px 8px 0;font-size:.9rem;color:var(--muted)}
-.note strong{color:var(--fg);font-weight:600}
-.note ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
-.folder{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
-#folderInfo{font-size:.85rem;color:var(--muted);min-width:0;flex:1 1 260px}
-.msg{font-size:.85rem;color:var(--muted);min-height:1.2em}
-.msg.err{color:var(--err)}
-@media (max-width:520px){.item{grid-template-columns:1fr}.side{grid-row:auto;grid-column:1}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5}
+body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background-image:radial-gradient(circle at 85% -10%,rgba(255,138,216,.25),transparent 40%),radial-gradient(circle at -10% 30%,rgba(143,179,255,.18),transparent 40%);background-attachment:fixed}
+.wrap{max-width:720px;margin:0 auto;padding-block:48px 72px;display:flex;flex-direction:column;gap:20px}
+
+h1{font-family:var(--display);font-weight:800;font-size:clamp(2.6rem,9vw,4.4rem);line-height:.95;letter-spacing:-.03em;margin:0;text-wrap:balance}
+h1 .arrow{color:var(--sun)}
+h1 #fmtTitle{color:var(--mint)}
+.lede{margin:10px 0 0;color:var(--dim);font-size:1.05rem}
+
+.drop{background:var(--sun);color:#1d1640;border:3px solid var(--line);border-radius:22px;box-shadow:6px 6px 0 var(--line);
+  padding:38px 20px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;cursor:pointer;transition:transform .12s,box-shadow .12s}
+.drop:hover,.drop.over{transform:translate(-2px,-2px) rotate(-.4deg);box-shadow:9px 9px 0 var(--line)}
+.drop strong{font-family:var(--display);font-weight:800;font-size:1.6rem;letter-spacing:-.01em}
+.drop span{font-weight:500;opacity:.75}
+.drop .badge{font-family:var(--display);font-weight:800;font-size:2.2rem;line-height:1;width:64px;height:64px;border-radius:50%;
+  display:grid;place-items:center;background:#1d1640;color:var(--sun);transform:rotate(-8deg)}
+:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+
+.panel{background:var(--card);border:3px solid var(--line);border-radius:22px;box-shadow:6px 6px 0 var(--line);padding:18px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.label{font-family:var(--display);font-weight:600;font-size:.95rem;color:var(--dim);min-width:92px}
+.toggle{display:inline-flex;background:var(--line);border-radius:999px;padding:4px;gap:4px}
+.toggle button{font-family:var(--display);font-weight:800;font-size:1rem;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;background:transparent;color:var(--dim)}
+.toggle button[aria-pressed="true"]{background:var(--mint);color:#1d1640}
+.toggle button[data-fmt="mp3"][aria-pressed="true"]{background:var(--sky)}
+select{font-family:var(--display);font-weight:600;font-size:.95rem;color:var(--ink);background:var(--card-2);border:2px solid var(--line);border-radius:999px;padding:8px 14px}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.specs{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.specs li{font-weight:700;font-size:.8rem;color:#1d1640;border-radius:999px;padding:4px 11px;border:2px solid var(--line)}
+.specs li:nth-child(5n+1){background:var(--mint)}.specs li:nth-child(5n+2){background:var(--sky)}.specs li:nth-child(5n+3){background:var(--pink)}
+.specs li:nth-child(5n+4){background:var(--sun)}.specs li:nth-child(5n){background:var(--coral)}
+.note{display:none!important}
+
+button.btn,#pickFolder,#saveAll{font-family:var(--display);font-weight:800;font-size:1rem;cursor:pointer;border:3px solid var(--line);border-radius:14px;
+  padding:10px 18px;box-shadow:4px 4px 0 var(--line);transition:transform .08s,box-shadow .08s;color:#1d1640}
+#pickFolder{background:var(--sky)}
+#saveAll{background:var(--coral)}
+#pickFolder:disabled{opacity:.5;cursor:not-allowed;box-shadow:4px 4px 0 var(--line)}
+#pickFolder:active,#saveAll:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
+#saveAll:disabled{opacity:.45;cursor:not-allowed;box-shadow:4px 4px 0 var(--line);transform:none}
+.folder{display:flex;flex-wrap:wrap;gap:10px;align-items:center;flex:1 1 300px}
+#folderInfo{font-size:.85rem;color:var(--dim);flex:1 1 180px;min-width:0}
+.link{background:none;border:none;padding:0;color:var(--sun);font-weight:700;font-size:.9rem;cursor:pointer;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;align-self:flex-start}
+.msg{margin:0;font-weight:500;color:var(--dim);min-height:1em}
+.msg.err{color:var(--coral)}
+
+.queue{display:flex;flex-direction:column;gap:14px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;background:var(--card);
+  border:3px solid var(--line);border-radius:18px;box-shadow:5px 5px 0 var(--line);padding:14px 16px;border-left:12px solid var(--sun)}
+.item.done{border-left-color:var(--mint)}
+.item.error{border-left-color:var(--coral)}
+.name{font-family:var(--display);font-weight:800;font-size:1.15rem;overflow-wrap:anywhere;min-width:0}
+.spec{display:none;grid-column:1;font-family:var(--mono);font-size:.78rem;color:var(--dim);overflow-wrap:anywhere}
+.spec b{font-weight:500;color:var(--ink)}
+.side{grid-column:2;grid-row:1 / span 3}
+.side a,.side button{display:inline-block;font-family:var(--display);font-weight:800;font-size:.95rem;text-decoration:none;color:#1d1640;background:var(--mint);
+  border:3px solid var(--line);border-radius:12px;padding:8px 14px;box-shadow:3px 3px 0 var(--line)}
+.side a:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--line)}
+.item > div:last-child{grid-column:1;display:flex;flex-direction:column;gap:5px}
+.bar{height:12px;background:var(--line);border-radius:999px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--sun);border-radius:999px;transition:width .12s linear}
+.item.done .bar i{background:var(--mint)}
+.status{font-size:.82rem;font-weight:500;color:var(--dim)}
+.item.done .status{color:var(--mint)}.item.error .status{color:var(--coral)}
+@media (max-width:520px){.item{grid-template-columns:1fr}.side{grid-column:1;grid-row:auto}#saveAll{margin-left:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-
+</head>
+<body>
 <div class="wrap">
   <header>
     <h1>FLAC <span class="arrow">→</span> <span id="fmtTitle">WAV</span></h1>
-    <p class="lede">Converts in your browser: bit-exact WAV for editors like Premiere Pro, or MP3 at its highest quality. Your files are never uploaded.</p>
+    <p class="lede">Lossless for Premiere, or MP3 for anywhere. Runs in your browser, nothing gets uploaded.</p>
   </header>
 
   <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose FLAC files">
-    <strong>Drop FLAC files here</strong>
-    <span>or click to choose · batch supported</span>
+    <div class="badge" aria-hidden="true">♪</div>
+    <strong>Drop your FLACs here</strong>
+    <span>or click to pick · as many as you like</span>
     <input type="file" id="picker" accept=".flac,audio/flac,audio/x-flac" multiple hidden>
   </div>
 
-  <div class="row">
-    <div class="settings">
-      <label for="format">Output</label>
-      <select id="format">
-        <option value="wav" selected>WAV (lossless)</option>
+  <section class="panel">
+    <div class="row">
+      <span class="label">Convert to</span>
+      <div class="toggle" role="group" aria-label="Output format">
+        <button type="button" data-fmt="wav" aria-pressed="true">WAV</button>
+        <button type="button" data-fmt="mp3" aria-pressed="false">MP3</button>
+      </div>
+      <select id="format" class="visually-hidden" tabindex="-1" aria-hidden="true">
+        <option value="wav" selected>WAV</option>
         <option value="mp3">MP3</option>
       </select>
-      <label for="bitrate" class="mp3only" hidden>Bitrate</label>
+      <label class="visually-hidden mp3only" for="bitrate" hidden>Bitrate</label>
       <select id="bitrate" class="mp3only" hidden>
-        <option value="320" selected>320 kbps CBR (best)</option>
-        <option value="256">256 kbps CBR</option>
-        <option value="192">192 kbps CBR</option>
+        <option value="320" selected>320 kbps</option>
+        <option value="256">256 kbps</option>
+        <option value="192">192 kbps</option>
       </select>
-      <button class="link" id="sample" type="button">Try a generated test tone</button>
     </div>
-    <button class="primary" id="saveAll" type="button" disabled>Download all</button>
-  </div>
-  <div class="folder" id="folderBar" hidden>
-    <button id="pickFolder" type="button">Choose output folder</button>
-    <span id="folderInfo">Save each file straight into a folder, such as your Premiere project or your Google Drive folder.</span>
-  </div>
-  <div class="msg" id="msg" role="status"></div>
+    <div class="note" id="noteWav"><strong>WAV</strong>
+    </div>
+    <div class="note" id="noteMp3" hidden><strong>MP3</strong>
+    </div>
+    <div class="row">
+      <span class="label">Save to</span>
+      <div class="folder" id="folderBar">
+        <button id="pickFolder" type="button">📁 Choose a folder</button>
+        <span id="folderInfo">Files land straight in it: a Premiere project, Google Drive, anywhere.</span>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">Or</span>
+      <button id="saveAll" type="button" disabled>Download all</button>
+    </div>
+    <button class="link" id="sample" type="button">No FLAC handy? Try a test tone</button>
+  </section>
 
+  <p class="msg" id="msg" role="status"></p>
   <div class="queue" id="queue"></div>
-
-  <div class="note" id="noteWav">
-    <strong>WAV is lossless.</strong> Every sample in the WAV matches the FLAC exactly; only the compression is removed, so files are about twice as large.
-    <ul>
-      <li>Sample rate, bit depth (16 or 24-bit) and channel count are kept as they are.</li>
-      <li>Plain PCM WAV, which Premiere Pro, DaVinci Resolve, Final Cut, Audition and every DAW import natively.</li>
-      <li>Title, artist, album, track, year and genre are copied into the WAV's INFO tags. Cover art isn't, as WAV has no standard place for it.</li>
-    </ul>
-  </div>
-  <div class="note" id="noteMp3" hidden>
-    <strong>About “no quality loss”.</strong> MP3 is a lossy format, so any FLAC → MP3 conversion discards some data; for a lossless copy, choose WAV. This tool gets as close as MP3 allows:
-    <ul>
-      <li>320 kbps CBR joint stereo, the top of the MP3 spec.</li>
-      <li>44.1 and 48 kHz sources keep their sample rate. Hi-res rates (88.2/96/176.4/192 kHz) go to 44.1 or 48 kHz, since MP3 stops there.</li>
-      <li>16-bit audio reaches the encoder bit-for-bit; 24-bit is reduced to 16-bit with TPDF dither.</li>
-      <li>Title, artist, album, track, disc, year, genre and cover art are copied into ID3v2.3 tags.</li>
-    </ul>
-  </div>
 </div>
+<script>
+// UI only: the pill toggle drives the original format <select>.
+document.querySelectorAll(".toggle button").forEach(b => b.addEventListener("click", () => {
+  const sel = document.getElementById("format"); sel.value = b.dataset.fmt;
+  document.querySelectorAll(".toggle button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  sel.dispatchEvent(new Event("change"));
+}));
+</script>
 
 <script>
 (() => {
@@ -393,11 +411,11 @@ async function run(job) {
       const ab = await decodeNative(buf, info);
       const data = await wav(ab, info.bits, info.tags, f => {
         ui.bar.style.width = (f * 100).toFixed(1) + "%";
-        ui.status.textContent = `Writing WAV ${Math.round(f * 100)}%`;
+        ui.status.textContent = `Converting ${Math.round(f * 100)}%`;
       });
       job.out = { name: job.name.replace(/\.flac$/i, "") + ".wav", data, type: "audio/wav" };
       ui.el.classList.add("done");
-      ui.status.textContent = `Done · ${fmtSize(data.length)} WAV · lossless` + (Object.keys(info.tags).length ? " · tags kept" : "");
+      ui.status.textContent = `Done · ${fmtSize(data.length)}`;
       ui.side.appendChild(saveButton(job)); await autoSave(job);
       refreshSaveAll();
       return;
@@ -415,7 +433,7 @@ async function run(job) {
     const t0 = performance.now();
     const parts = await encode(ab, kbps, info.bits > 16 || info.sampleRate !== outRate, f => {
       ui.bar.style.width = (f * 100).toFixed(1) + "%";
-      ui.status.textContent = `Encoding ${Math.round(f * 100)}%`;
+      ui.status.textContent = `Converting ${Math.round(f * 100)}%`;
     });
     const tag = id3(info.tags, info.picture);
     const data = new Uint8Array(tag.length + parts.reduce((s, x) => s + x.length, 0));
@@ -423,7 +441,7 @@ async function run(job) {
     job.out = { name: job.name.replace(/\.flac$/i, "") + ".mp3", data, type: "audio/mpeg" };
     ui.el.classList.add("done");
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
-    ui.status.textContent = `Done · ${fmtSize(data.length)} MP3 · encoded in ${secs}s` + (Object.keys(info.tags).length || info.picture ? " · tags kept" : "");
+    ui.status.textContent = `Done · ${fmtSize(data.length)}`;
     ui.side.appendChild(saveButton(job)); await autoSave(job);
   } catch (e) {
     ui.el.classList.add("error");
@@ -505,7 +523,7 @@ async function autoSave(job) {
     const fh = await dir.getFileHandle(name, { create: true });
     const w = await fh.createWritable(); await w.write(job.out.data); await w.close();
     job.savedDir = dir;
-    job.ui.status.textContent += ` · saved to ${dir.name}/${name}`;
+    job.ui.status.textContent += " · saved to folder";
   } catch (e) {
     job.ui.status.textContent += " · couldn't write to the folder; use Download";
   }
@@ -577,5 +595,16 @@ window.__flac2mp3 = { makeTestFlac, toneSample, addFiles, jobs, setOutDir: d => 
 })();
 </script>
 
+<script>
+// UI only: keep "Save to" visible everywhere; explain when this browser can't pick folders.
+(() => {
+  const bar = document.getElementById("folderBar");
+  if (!bar.hidden) return;
+  bar.hidden = false;
+  const btn = document.getElementById("pickFolder");
+  btn.disabled = true;
+  document.getElementById("folderInfo").textContent = "Picking a folder needs Chrome or Edge. In this browser, files go to your Downloads folder.";
+})();
+</script>
 </body>
 </html>
