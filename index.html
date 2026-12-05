@@ -69,6 +69,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .note{border-left:3px solid var(--accent);padding:12px 16px;background:var(--surface);border-radius:0 8px 8px 0;font-size:.9rem;color:var(--muted)}
 .note strong{color:var(--fg);font-weight:600}
 .note ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.folder{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#folderInfo{font-size:.85rem;color:var(--muted);min-width:0;flex:1 1 260px}
 .msg{font-size:.85rem;color:var(--muted);min-height:1.2em}
 .msg.err{color:var(--err)}
 @media (max-width:520px){.item{grid-template-columns:1fr}.side{grid-row:auto;grid-column:1}}
@@ -102,7 +104,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
       </select>
       <button class="link" id="sample" type="button">Try a generated test tone</button>
     </div>
-    <button class="primary" id="saveAll" type="button" disabled>Save all (.zip)</button>
+    <button class="primary" id="saveAll" type="button" disabled>Download all</button>
+  </div>
+  <div class="folder" id="folderBar" hidden>
+    <button id="pickFolder" type="button">Choose output folder</button>
+    <span id="folderInfo">Save each file straight into a folder, such as your Premiere project or your Google Drive folder.</span>
   </div>
   <div class="msg" id="msg" role="status"></div>
 
@@ -392,7 +398,7 @@ async function run(job) {
       job.out = { name: job.name.replace(/\.flac$/i, "") + ".wav", data, type: "audio/wav" };
       ui.el.classList.add("done");
       ui.status.textContent = `Done · ${fmtSize(data.length)} WAV · lossless` + (Object.keys(info.tags).length ? " · tags kept" : "");
-      ui.side.appendChild(saveButton(job));
+      ui.side.appendChild(saveButton(job)); await autoSave(job);
       refreshSaveAll();
       return;
     }
@@ -418,7 +424,7 @@ async function run(job) {
     ui.el.classList.add("done");
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     ui.status.textContent = `Done · ${fmtSize(data.length)} MP3 · encoded in ${secs}s` + (Object.keys(info.tags).length || info.picture ? " · tags kept" : "");
-    ui.side.appendChild(saveButton(job));
+    ui.side.appendChild(saveButton(job)); await autoSave(job);
   } catch (e) {
     ui.el.classList.add("error");
     ui.status.textContent = "Couldn't convert: " + (e && e.message ? e.message : "the browser couldn't decode this file.");
@@ -459,13 +465,51 @@ async function save(outs, filename) {
 function refreshSaveAll() {
   const done = jobs.filter(j => j.out);
   saveAllBtn.disabled = done.length === 0 || (inArtifact && !downloads);
-  saveAllBtn.textContent = done.length > 1 ? `Save all ${done.length} (.zip)` : "Save all (.zip)";
+  saveAllBtn.textContent = inArtifact ? (done.length > 1 ? `Save all ${done.length} (.zip)` : "Save all (.zip)") : (done.length > 1 ? `Download all ${done.length}` : "Download all");
+  saveAllBtn.hidden = !inArtifact && !!outDir;
   document.querySelectorAll("[data-needs-downloads]").forEach(b => b.hidden = !downloads);
 }
-saveAllBtn.onclick = () => {
+saveAllBtn.onclick = async () => {
   const outs = jobs.filter(j => j.out).map(j => j.out);
-  if (outs.length) save(outs, outs.length === 1 ? outs[0].name.replace(/\.(mp3|wav)$/i, ".zip") : "converted-audio.zip");
+  if (!outs.length) return;
+  if (inArtifact) return save(outs, outs.length === 1 ? outs[0].name.replace(/\.(mp3|wav)$/i, ".zip") : "converted-audio.zip");
+  saveAllBtn.disabled = true;
+  for (const o of outs) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([o.data], { type: o.type })); a.download = o.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    await new Promise(r => setTimeout(r, 600));
+  }
+  saveAllBtn.disabled = false;
+  msg.className = "msg"; msg.textContent = `Downloaded ${outs.length} file${outs.length > 1 ? "s" : ""} separately. If only one arrived, allow multiple downloads when your browser asks.`;
 };
+
+/* ---------- save straight into a folder (Chrome / Edge) ---------- */
+const canPickFolder = !inArtifact && "showDirectoryPicker" in window;
+let outDir = null;
+$("folderBar").hidden = !canPickFolder;
+$("pickFolder").onclick = async () => {
+  try { outDir = await window.showDirectoryPicker({ id: "flac-out", mode: "readwrite" }); }
+  catch (e) { if (e.name !== "AbortError") { msg.className = "msg err"; msg.textContent = "Couldn't use that folder. Try another one."; } return; }
+  $("folderInfo").textContent = `Saving to “${outDir.name}”. Each file is written there as soon as it finishes.`;
+  $("pickFolder").textContent = "Change folder";
+  for (const j of jobs) if (j.out && j.savedDir !== outDir) await autoSave(j);
+  refreshSaveAll();
+};
+async function autoSave(job) {
+  if (!outDir || !job.out) return;
+  const dir = outDir;
+  try {
+    let name = job.out.name, n = 2;
+    for (;;) { try { await dir.getFileHandle(name); name = job.out.name.replace(/(\.\w+)$/, ` (${n++})$1`); } catch { break; } }
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable(); await w.write(job.out.data); await w.close();
+    job.savedDir = dir;
+    job.ui.status.textContent += ` · saved to ${dir.name}/${name}`;
+  } catch (e) {
+    job.ui.status.textContent += " · couldn't write to the folder; use Download";
+  }
+}
 const syncFormat = () => {
   const mp3 = $("format").value === "mp3";
   $("fmtTitle").textContent = mp3 ? "MP3" : "WAV";
@@ -529,7 +573,7 @@ function makeTestFlac(seconds = 4, rate = 44100, bits = 16) {
   return new File([new Uint8Array(bytes)], `test-tone-${bits}bit.flac`, { type: "audio/flac" });
 }
 $("sample").onclick = () => addFiles([makeTestFlac()]);
-window.__flac2mp3 = { makeTestFlac, toneSample, addFiles, jobs };
+window.__flac2mp3 = { makeTestFlac, toneSample, addFiles, jobs, setOutDir: d => { outDir = d; } };
 })();
 </script>
 
